@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.venice.s2vision"
+    namespace = "com.deadeye"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.venice.s2vision"
+        applicationId = "com.deadeye"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
