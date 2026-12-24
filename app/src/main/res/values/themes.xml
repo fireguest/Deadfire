@@ -1,8 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.S2Vision" parent="@android:style/Theme.Material.NoActionBar">
-        <item name="android:statusBarColor">#FF101014</item>
-        <item name="android:navigationBarColor">#FF101014</item>
-        <item name="android:windowBackground">#FF101014</item>
+    <style name="Theme.DeadEye" parent="Theme.MaterialComponents.Dark.NoActionBar">
+        <item name="colorPrimary">@color/deadeye_red</item>
+        <item name="colorPrimaryVariant">@color/deadeye_red_dark</item>
+        <item name="colorOnPrimary">@color/deadeye_black</item>
+        <item name="android:windowBackground">@color/deadeye_black</item>
+        <item name="android:statusBarColor">@color/deadeye_black</item>
+        <item name="android:navigationBarColor">@color/deadeye_black</item>
     </style>
 </resources>
