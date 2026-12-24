@@ -16,6 +16,8 @@ object VisionDetector {
 
     private const val MIN_AREA = 400.0
     private const val MAX_AREA = 120000.0
+    private const val MIN_ASPECT = 0.25
+    private const val MAX_ASPECT = 4.0
 
     private var initialized = false
 
@@ -69,7 +71,18 @@ object VisionDetector {
 
         for (c in contours) {
             val area = Imgproc.contourArea(c)
-            if (area in MIN_AREA..MAX_AREA && area > bestArea) {
+            if (area !in MIN_AREA..MAX_AREA) continue
+
+            val rect = Imgproc.boundingRect(c)
+            // Descarta contornos na faixa do HUD (topo 12% e rodapé 15%).
+            val cy = rect.y + rect.height / 2f
+            if (cy < height * 0.12f || cy > height * 0.85f) continue
+
+            // Descarta linhas finas e faixas largas (barras de HP, nomes).
+            val aspect = rect.width.toFloat() / rect.height.toFloat()
+            if (aspect !in MIN_ASPECT..MAX_ASPECT) continue
+
+            if (area > bestArea) {
                 bestArea = area
                 best = c
             }
