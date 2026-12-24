@@ -50,6 +50,9 @@ class ScreenCaptureService : Service() {
             startForeground(NOTIF_ID, notification)
         }
 
+        // Anexa o overlay ANTES do primeiro frame chegar
+        OverlayService.attach(this)
+
         val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = mgr.getMediaProjection(resultCode, data)
 
@@ -86,6 +89,7 @@ class ScreenCaptureService : Service() {
     }
 
     override fun onDestroy() {
+        OverlayService.detach(this)
         virtualDisplay?.release()
         imageReader?.close()
         projection?.stop()
