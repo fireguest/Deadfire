@@ -1,186 +1,177 @@
-package com.venice.s2vision
+// DeadEye — MainActivity.kt
+// UI: toggles (ESP/AIM/TRIGGER), sliders (FOV/smooth), profile 1/2/3.
+// Applies immediately to Config.active; AimService reads it per frame.
+package com.deadeye
 
 import android.app.Activity
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.projection.MediaProjectionManager
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.widget.*
+import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
 
-    companion object {
-        private const val REQ_PROJ = 1001
-        private const val REQ_NOTIF = 1002
-        private val OK = Color.parseColor("#38E0A0")
-        private val BAD = Color.parseColor("#FF6B6B")
-    }
+    private lateinit var projectionManager: MediaProjectionManager
 
-    private lateinit var accStatus: TextView
-    private lateinit var ovlStatus: TextView
-    private lateinit var startBtn: Button
-    private lateinit var log: TextView
+    private lateinit var espToggle: Switch
+    private lateinit var aimToggle: Switch
+    private lateinit var triggerToggle: Switch
+    private lateinit var fovSeek: SeekBar
+    private lateinit var smoothSeek: SeekBar
+    private lateinit var fovLabel: TextView
+    private lateinit var smoothLabel: TextView
+    private lateinit var profileLabel: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Config.load(this)
+        projectionManager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
 
-        val col = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 96, 48, 48)
+            gravity = Gravity.CENTER_HORIZONTAL
+            setBackgroundColor(Color.BLACK)
+            setPadding(40, 40, 40, 40)
         }
 
-        col.addView(TextView(this).apply {
-            text = "S2VISION"
-            setTextColor(OK)
-            textSize = 22f
+        root.addView(TextView(this).apply {
+            text = "DEADEYE"
+            textSize = 30f
+            setTextColor(Color.parseColor("#D32F2F"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 32)
         })
 
-        accStatus = statusRow(col, "Accessibility")
-        ovlStatus = statusRow(col, "Overlay")
+        // ---- Toggles ----
+        espToggle = makeSwitch("ESP", Config.active.espEnabled) { Config.active.espEnabled = it }
+        aimToggle = makeSwitch("AIM", Config.active.aimEnabled) { Config.active.aimEnabled = it }
+        triggerToggle = makeSwitch("TRIGGER", Config.active.triggerEnabled) { Config.active.triggerEnabled = it }
+        root.addView(espToggle)
+        root.addView(aimToggle)
+        root.addView(triggerToggle)
 
-        col.addView(space(28))
-
-        col.addView(button("1 · Разрешить оверлей") { openOverlay() })
-        col.addView(button("2 · Включить Accessibility") { openAccessibility() })
-
-        startBtn = button("3 · СТАРТ") { start() }
-        col.addView(startBtn)
-
-        col.addView(button("4 · СТОП") { stop() })
-
-        log = TextView(this).apply {
-            setTextColor(Color.parseColor("#B8C4C0"))
-            textSize = 12f
-            setPadding(0, 28, 0, 0)
+        // ---- FOV slider ----
+        fovLabel = makeLabel("FOV: ${Config.active.fovRadius.roundToInt()}px")
+        root.addView(fovLabel)
+        fovSeek = SeekBar(this).apply {
+            max = 600
+            progress = Config.active.fovRadius.roundToInt().coerceIn(40, 600)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    if (p < 40) { sb.progress = 40; return }
+                    Config.active.fovRadius = p.toFloat()
+                    fovLabel.text = "FOV: ${p}px"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) { Config.save(this@MainActivity) }
+            })
         }
-        col.addView(log)
+        root.addView(fovSeek)
 
-        setContentView(ScrollView(this).apply { addView(col) })
-
-        if (Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIF)
+        // ---- Smooth slider ----
+        smoothLabel = makeLabel("SMOOTH: ${Config.active.smoothMs}ms")
+        root.addView(smoothLabel)
+        smoothSeek = SeekBar(this).apply {
+            max = 600
+            progress = (Config.active.smoothMs - 60L).toInt().coerceIn(0, 600)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    val v = p + 60L
+                    Config.active.smoothMs = v
+                    smoothLabel.text = "SMOOTH: ${v}ms"
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) { Config.save(this@MainActivity) }
+            })
         }
+        root.addView(smoothSeek)
+
+        // ---- Profiles ----
+        profileLabel = makeLabel("PROFILE: ${Config.activeSlot + 1}/3")
+        root.addView(profileLabel)
+
+        val profileRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        for (i in 0 until 3) {
+            profileRow.addView(Button(this).apply {
+                text = "P${i + 1}"
+                setTextColor(Color.BLACK)
+                setBackgroundColor(Color.parseColor("#D32F2F"))
+                setOnClickListener {
+                    Config.switchSlot(this@MainActivity, i)
+                    reloadUiFromConfig()
+                }
+            })
+        }
+        root.addView(profileRow)
+
+        // ---- Start ----
+        root.addView(Button(this).apply {
+            text = "START"
+            setTextColor(Color.BLACK)
+            setBackgroundColor(Color.parseColor("#D32F2F"))
+            setOnClickListener {
+                Config.save(this@MainActivity)
+                requestCapture()
+            }
+        })
+
+        setContentView(root)
     }
 
-    override fun onResume() {
-        super.onResume()
-        refresh()
+    private fun reloadUiFromConfig() {
+        espToggle.isChecked = Config.active.espEnabled
+        aimToggle.isChecked = Config.active.aimEnabled
+        triggerToggle.isChecked = Config.active.triggerEnabled
+        fovSeek.progress = Config.active.fovRadius.roundToInt().coerceIn(40, 600)
+        fovLabel.text = "FOV: ${Config.active.fovRadius.roundToInt()}px"
+        smoothSeek.progress = (Config.active.smoothMs - 60L).toInt().coerceIn(0, 600)
+        smoothLabel.text = "SMOOTH: ${Config.active.smoothMs}ms"
+        profileLabel.text = "PROFILE: ${Config.activeSlot + 1}/3"
     }
 
-    private fun refresh() {
-        val acc = S2Accessibility.enabled(this)
-        accStatus.text = if (acc) "да" else "нет"
-        accStatus.setTextColor(if (acc) OK else BAD)
-
-        val ovl = Settings.canDrawOverlays(this)
-        ovlStatus.text = if (ovl) "да" else "нет"
-        ovlStatus.setTextColor(if (ovl) OK else BAD)
-
-        startBtn.isEnabled = acc && ovl
+    private fun makeLabel(text: String): TextView = TextView(this).apply {
+        this.text = text
+        setTextColor(Color.WHITE)
+        textSize = 16f
+        setPadding(0, 12, 0, 4)
     }
 
-    private fun openOverlay() {
-        val i = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-        runCatching { startActivity(i) }.onFailure { note("Нет экрана разрешений оверлея") }
-    }
-
-    private fun openAccessibility() {
-        val direct = Intent(Settings.ACTION_ACCESSIBILITY_DETAILS_SETTINGS)
-            .setData(Uri.parse("package:$packageName"))
-        runCatching { startActivity(direct) }.onFailure {
-            runCatching { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                .onFailure { note("Нет экрана спец. возможностей") }
-        }
-    }
-
-    private fun start() {
-        if (!Settings.canDrawOverlays(this)) {
-            note("Сначала разреши оверлей")
-            openOverlay()
-            return
-        }
-        if (!S2Accessibility.enabled(this)) {
-            note("Сначала включи Accessibility")
-            openAccessibility()
-            return
+    private fun makeSwitch(label: String, initial: Boolean, onChange: (Boolean) -> Unit): Switch =
+        Switch(this).apply {
+            text = label
+            setTextColor(Color.WHITE)
+            isChecked = initial
+            setOnCheckedChangeListener { _, v -> onChange(v) }
         }
 
-        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        @Suppress("DEPRECATION")
-        startActivityForResult(mpm.createScreenCaptureIntent(), REQ_PROJ)
+    private fun requestCapture() {
+        val intent = projectionManager.createScreenCaptureIntent()
+        startActivityForResult(intent, REQ_CAPTURE)
     }
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQ_PROJ) return
-        if (resultCode != RESULT_OK || data == null) {
-            note("Захват экрана отклонён")
-            return
+        if (requestCode == REQ_CAPTURE && resultCode == RESULT_OK && data != null) {
+            val svc = Intent(this, ScreenCaptureService::class.java).apply {
+                putExtra("resultCode", resultCode)
+                putExtra("data", data)
+            }
+            startForegroundService(svc)
         }
-
-        val i = Intent(this, OverlayService::class.java)
-            .putExtra(OverlayService.EXTRA_RESULT_CODE, resultCode)
-            .putExtra(OverlayService.EXTRA_DATA, data)
-
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
-        note("ESP запущен")
-        moveTaskToBack(true)
     }
 
-    private fun stop() {
-        stopService(Intent(this, OverlayService::class.java))
-        note("ESP остановлен")
+    override fun onPause() {
+        super.onPause()
+        Config.save(this)
     }
 
-    private fun statusRow(parent: LinearLayout, title: String): TextView {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 8, 0, 8)
-        }
-        row.addView(TextView(this).apply {
-            text = title
-            setTextColor(Color.WHITE)
-            textSize = 15f
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        val value = TextView(this).apply {
-            text = "нет"
-            setTextColor(BAD)
-            textSize = 15f
-        }
-        row.addView(value)
-        parent.addView(row)
-        return value
-    }
-
-    private fun button(text: String, onClick: () -> Unit): Button =
-        Button(this).apply {
-            this.text = text
-            setOnClickListener { onClick() }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { setMargins(0, 8, 0, 8) }
-        }
-
-    private fun space(dp: Int): TextView = TextView(this).apply {
-        layoutParams = LinearLayout.LayoutParams(1, (dp * resources.displayMetrics.density).toInt())
-    }
-
-    private fun note(s: String) {
-        log.text = s
+    companion object {
+        private const val REQ_CAPTURE = 1001
     }
 }
