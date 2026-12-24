@@ -15,6 +15,7 @@ import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.WindowManager
 
@@ -26,7 +27,12 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
-        val data = intent?.getParcelableExtra<Intent>("data")
+        val data: Intent? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent?.getParcelableExtra("data", Intent::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent?.getParcelableExtra("data")
+        }
 
         if (data == null) {
             stopSelf()
@@ -50,11 +56,24 @@ class ScreenCaptureService : Service() {
             startForeground(NOTIF_ID, notification)
         }
 
-        // Anexa o overlay ANTES do primeiro frame chegar
-        OverlayService.attach(this)
+        // Overlay só anexa se o usuário deu permissão; sem isso addView lança BadTokenException.
+        if (Settings.canDrawOverlays(this)) {
+            OverlayService.attach(this)
+        } else {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         projection = mgr.getMediaProjection(resultCode, data)
+
+        // Android 14 pode revogar a captura ao trocar de app. Sem callback, o serviço fica fantasma.
+        projection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                OverlayService.detach(this@ScreenCaptureService)
+                stopSelf()
+            }
+        }, null)
 
         val metrics = DisplayMetrics()
         val wm = getSystemService(WINDOW_SERVICE) as WindowManager
