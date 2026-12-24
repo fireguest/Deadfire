@@ -1,5 +1,4 @@
 // DeadEye — AimService.kt
-// Reads Config.active every frame — toggles and sliders apply live.
 package com.deadeye
 
 import android.accessibilityservice.AccessibilityService
@@ -22,6 +21,7 @@ class AimService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        Config.load(applicationContext)
         handler.post(aimLoop)
     }
 
