@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">S2Vision</string>
-    <string name="accessibility_label">S2Vision</string>
-    <string name="accessibility_desc">Нужен для тапов по экрану без root.</string>
+    <string name="app_name">DeadEye</string>
+    <string name="accessibility_desc">DeadEye overlay service</string>
 </resources>
