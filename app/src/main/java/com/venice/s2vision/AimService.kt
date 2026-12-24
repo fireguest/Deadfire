@@ -13,8 +13,8 @@ import kotlin.random.Random
 class AimService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
-    private var aiming = false
-    private var triggerCooldown = false
+    private var lastAimTime = 0L
+    private var lastTriggerTime = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
     override fun onInterrupt() {}
@@ -38,36 +38,30 @@ class AimService : AccessibilityService() {
                 val dy = cy - screenH / 2f
                 val dist = sqrt(dx * dx + dy * dy)
 
-                if (dist <= p.fovRadius) {
-                    if (!aiming) {
-                        aiming = true
-                        dispatchAim(cx, cy, p)
-                    }
-                    if (p.triggerEnabled && !triggerCooldown) {
-                        triggerCooldown = true
-                        dispatchTrigger(cx, cy)
-                        handler.postDelayed({ triggerCooldown = false }, 180L)
-                    }
-                } else {
-                    aiming = false
+                val now = System.currentTimeMillis()
+
+                if (dist <= p.fovRadius && now - lastAimTime >= 60L) {
+                    lastAimTime = now
+                    dispatchAim(cx, cy, p)
                 }
-            } else {
-                aiming = false
+
+                if (p.triggerEnabled && dist <= p.fovRadius && now - lastTriggerTime >= 300L) {
+                    lastTriggerTime = now
+                    dispatchTrigger(cx, cy)
+                }
             }
             handler.postDelayed(this, 16L)
         }
     }
 
+    // Stroke começa no próprio alvo e faz um arrasto curto — não pula pro centro da tela.
     private fun dispatchAim(targetX: Float, targetY: Float, p: Profile) {
-        val screenW = resources.displayMetrics.widthPixels.toFloat()
-        val screenH = resources.displayMetrics.heightPixels.toFloat()
-
         val j = p.jitterPx
         val jx = Random.nextFloat() * j * 2f - j
         val jy = Random.nextFloat() * j * 2f - j
 
         val path = Path().apply {
-            moveTo(screenW / 2f, screenH / 2f)
+            moveTo(targetX, targetY)
             lineTo(targetX + jx, targetY + jy)
         }
 
@@ -81,7 +75,7 @@ class AimService : AccessibilityService() {
             moveTo(x, y)
             lineTo(x + 1f, y + 1f)
         }
-        val stroke = GestureDescription.StrokeDescription(path, 0, 60L)
+        val stroke = GestureDescription.StrokeDescription(path, 0, 45L)
         dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
     }
 
