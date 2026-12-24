@@ -1,5 +1,4 @@
 // DeadEye — VisionDetector.kt
-// Detection always runs (cheap enough), but overlay/aim respect Config toggles.
 package com.deadeye
 
 import android.media.Image
@@ -26,7 +25,7 @@ object VisionDetector {
 
     fun init() {
         if (!initialized) {
-            OpenCVLoader.initLocal()
+            OpenCVLoader.initDebug()
             initialized = true
         }
     }
@@ -36,7 +35,8 @@ object VisionDetector {
 
         val plane = image.planes[0]
         val buffer: ByteBuffer = plane.buffer
-        val bytes = ByteArray(buffer.remaining())
+        val expected = width * height * 4
+        val bytes = ByteArray(minOf(buffer.remaining(), expected))
         buffer.get(bytes)
 
         val mat = Mat(height, width, CvType.CV_8UC4)
