@@ -1,6 +1,4 @@
 // DeadEye — ScreenCaptureService.kt
-// Reads screen via MediaProjection, passes frames to VisionDetector.
-// Android 14: startForeground() MUST include FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION.
 package com.deadeye
 
 import android.app.Notification
@@ -28,7 +26,12 @@ class ScreenCaptureService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val resultCode = intent?.getIntExtra("resultCode", 0) ?: 0
-        val data = intent?.getParcelableExtra<Intent>("data") ?: return START_NOT_STICKY
+        val data = intent?.getParcelableExtra<Intent>("data")
+
+        if (data == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         createChannel()
         val notification = Notification.Builder(this, CHANNEL_ID)
@@ -73,7 +76,7 @@ class ScreenCaptureService : Service() {
             image.close()
         }, null)
 
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun createChannel() {
